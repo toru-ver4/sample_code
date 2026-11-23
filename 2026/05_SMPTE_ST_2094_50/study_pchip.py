@@ -794,12 +794,22 @@ def differentiate_cubic_hermite_part2():
 
 
 def plot_eq39_condition():
-    sample_num_t = 32
+    """Plot the equation 39 condition and save it to ``./img``.
+
+    Returns
+    -------
+    None
+
+    Examples
+    --------
+    >>> plot_eq39_condition()
+    """
+    sample_num_t = 101
     tolerance = 1e-12
     t_list = np.linspace(0, 1, sample_num_t)
     ab_min = 0
     ab_max = 6
-    sample_num_ab = 256
+    sample_num_ab = 1001
     alpha = np.linspace(ab_min, ab_max, sample_num_ab)
     beta = np.linspace(ab_min, ab_max, sample_num_ab)
     aa, bb = np.meshgrid(alpha, beta)
@@ -814,7 +824,15 @@ def plot_eq39_condition():
     ok_beta = bb[ok_idx]
 
     fig, ax = plt.subplots(figsize=(10, 8))
-    ax.scatter(ok_alpha, ok_beta, s=5)
+    ax.scatter(ok_alpha, ok_beta, s=1)
+    ax.axhline(y=3, color='k', linestyle="--", lw=1)
+    ax.axvline(x=3, color='k', linestyle="--", lw=1)
+    ax.set_xlabel(r'$\alpha$', fontsize=20)
+    ax.set_ylabel(r'$\beta$', fontsize=20)
+    ax.tick_params(axis='both', labelsize=16)
+    fig.tight_layout()
+    os.makedirs('./img', exist_ok=True)
+    fig.savefig('./img/eq39_condition.png', dpi=100)
     plt.show()
 
 
