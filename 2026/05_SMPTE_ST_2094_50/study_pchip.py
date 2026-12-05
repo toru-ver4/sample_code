@@ -836,12 +836,93 @@ def plot_eq39_condition():
     plt.show()
 
 
+def plot_pchip_alpha_comparison():
+    """Plot how the initial slope affects a steep rise followed by a gentle rise.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    The steepest secant starts at x=1. The alpha=2 curve rises faster
+    from that knot than the alpha=1 curve. At the right knot, all five
+    curves match the secant slope of the following interval.
+    Save the overview and the slope comparison as separate PNG files.
+
+    Examples
+    --------
+    >>> plot_pchip_alpha_comparison()
+    """
+    x = np.array([0, 1, 2, 3])
+    y = np.array([0, 0.5, 4.5, 4.75])
+    i = 1
+    xi, xj = x[i:i+2]
+    fi, fj = y[i:i+2]
+    delta = (fj - fi) / (xj - xi)
+    right_slope = (y[i+2] - fj) / (x[i+2] - xj)
+    beta = right_slope / delta
+    t = np.linspace(0, 1, 901)
+    x_curve = xi + t * (xj - xi)
+
+    overview_fig, overview = plt.subplots(
+        figsize=(5.5, 5), constrained_layout=True)
+    detail_fig, detail = plt.subplots(
+        figsize=(5.5, 5), constrained_layout=True)
+    for ax in (overview, detail):
+        ax.set_facecolor('0.97')
+        ax.set_xlabel(r'$x$', fontsize=14)
+        ax.set_ylabel(r'$p(x)$', fontsize=14)
+        ax.tick_params(labelsize=12)
+        ax.grid(color='0.88', linewidth=0.7)
+        ax.set_axisbelow(True)
+
+    overview.axvspan(xi, xj, color='tab:blue', alpha=0.08)
+    overview.plot(x, y, 'o--', color='0.35', markerfacecolor='black')
+    overview.set(title='Sample points and secants', xticks=x)
+    overview.set_xticklabels(['0', r'$x_i=1$', r'$x_{i+1}=2$', '3'])
+
+    detail.axhline(fj, color='0.45', linestyle=':', linewidth=1.2)
+    detail.plot(x[i-1:i+1], y[i-1:i+1], color='0.35', linestyle='--')
+    detail.plot(x[i+1:i+3], y[i+1:i+3], color='0.35', linestyle='--')
+    for alpha, color, style in [(1, 'tab:blue', '--'),
+                                (2, 'tab:green', '-'),
+                                (3, 'tab:purple', (0, (5, 2, 1, 2, 1, 2))),
+                                (4, 'tab:orange', ':'),
+                                (5, 'tab:red', '-.')]:
+        curve = quadratic_hermite_spline_core(
+            t, xi, xj, fi, fj, alpha * delta, right_slope)
+        detail.plot(x_curve, curve, color=color, linestyle=style,
+                    linewidth=2.5, label=rf'$\alpha={alpha}$')
+        if alpha == 5:
+            peak = np.argmax(curve)
+            detail.annotate(
+                'Overshoot', xy=(x_curve[peak], curve[peak]),
+                xytext=(10, 15), textcoords='offset points', color=color,
+                arrowprops=dict(arrowstyle='->', color=color))
+    detail.plot([xi, xj], [fi, fj], 'ko', zorder=4)
+    detail.set(title=rf'Endpoint slopes ($\beta={beta:g}$)',
+               xlim=(xi - 0.22, xj + 0.18), ylim=(0, 5.9),
+               xticks=[xi, (xi + xj) / 2, xj])
+    detail.set_xticklabels([r'$x_i=1$', '1.5', r'$x_{i+1}=2$'])
+    detail.legend(loc='lower right', fontsize=13)
+
+    output_dir = os.path.join(os.path.dirname(__file__), 'img')
+    os.makedirs(output_dir, exist_ok=True)
+    overview_fig.savefig(os.path.join(output_dir, 'pchip_sample_points.png'),
+                         dpi=160)
+    detail_fig.savefig(os.path.join(output_dir, 'pchip_alpha_comparison.png'),
+                       dpi=160)
+    plt.show()
+
+
 def study_pchip_functions():
     pass
     # plot_sample_cubic_hermite_tone_mapping()
     # differentiate_cubic_hermite()
     # differentiate_cubic_hermite_part2()
-    plot_eq39_condition()
+    # plot_eq39_condition()
+    plot_pchip_alpha_comparison()
 
 
 if __name__ == '__main__':
