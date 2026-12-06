@@ -10,7 +10,8 @@ from matplotlib.patches import Patch
 
 # import third-party libraries
 from sympy import Eq, collect, latex, solve, symbols, factor, Rational, together
-from scipy.interpolate import PchipInterpolator
+from scipy.interpolate import CubicHermiteSpline, CubicSpline, PchipInterpolator
+from scipy.special import j1
 
 # information
 __author__ = 'Toru Yoshihara'
@@ -855,7 +856,7 @@ def plot_pchip_alpha_comparison():
     >>> plot_pchip_alpha_comparison()
     """
     x = np.array([0, 1, 2, 3])
-    y = np.array([0, 0.5, 4.5, 4.75])
+    y = np.array([0, 0.25, 4.5, 4.75])
     i = 1
     xi, xj = x[i:i+2]
     fi, fj = y[i:i+2]
@@ -879,12 +880,13 @@ def plot_pchip_alpha_comparison():
 
     overview.axvspan(xi, xj, color='tab:blue', alpha=0.08)
     overview.plot(x, y, 'o--', color='0.35', markerfacecolor='black')
-    overview.set(title='Sample points and secants', xticks=x)
+    overview.set(title=None, xticks=x)
     overview.set_xticklabels(['0', r'$x_i=1$', r'$x_{i+1}=2$', '3'])
 
     detail.axhline(fj, color='0.45', linestyle=':', linewidth=1.2)
     detail.plot(x[i-1:i+1], y[i-1:i+1], color='0.35', linestyle='--')
     detail.plot(x[i+1:i+3], y[i+1:i+3], color='0.35', linestyle='--')
+    overshoot_offsets = {4: (12, 18), 5: (-12, 18)}
     for alpha, color, style in [(1, 'tab:blue', '--'),
                                 (2, 'tab:green', '-'),
                                 (3, 'tab:purple', (0, (5, 2, 1, 2, 1, 2))),
@@ -894,14 +896,17 @@ def plot_pchip_alpha_comparison():
             t, xi, xj, fi, fj, alpha * delta, right_slope)
         detail.plot(x_curve, curve, color=color, linestyle=style,
                     linewidth=2.5, label=rf'$\alpha={alpha}$')
-        if alpha == 5:
+        if alpha in overshoot_offsets:
             peak = np.argmax(curve)
+            offset = overshoot_offsets[alpha]
             detail.annotate(
                 'Overshoot', xy=(x_curve[peak], curve[peak]),
-                xytext=(10, 15), textcoords='offset points', color=color,
-                arrowprops=dict(arrowstyle='->', color=color))
+                xytext=offset, textcoords='offset points',
+                ha='left' if offset[0] > 0 else 'right', color=color, fontsize=12,
+                arrowprops=dict(arrowstyle='->', color=color,
+                                linewidth=1.3, mutation_scale=12))
     detail.plot([xi, xj], [fi, fj], 'ko', zorder=4)
-    detail.set(title=rf'Endpoint slopes ($\beta={beta:g}$)',
+    detail.set(title=None,
                xlim=(xi - 0.22, xj + 0.18), ylim=(0, 5.9),
                xticks=[xi, (xi + xj) / 2, xj])
     detail.set_xticklabels([r'$x_i=1$', '1.5', r'$x_{i+1}=2$'])
@@ -916,13 +921,176 @@ def plot_pchip_alpha_comparison():
     plt.show()
 
 
+def plot_hermite_monotonicity():
+    """Compare monotone and overshooting cubics over the same interval.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    Both cubics share the endpoints and the right slope. Only the left
+    slope changes. Save the comparison to ``img/hermite_monotonicity.png``.
+
+    Examples
+    --------
+    >>> plot_hermite_monotonicity()
+    """
+    xi, xj = 1, 2
+    yi, yj = 0.25, 4.5
+    secant = (yj - yi) / (xj - xi)
+    t = np.linspace(0, 1, 901)
+    x = xi + t * (xj - xi)
+    fig, ax = plt.subplots(figsize=(6, 4.8), constrained_layout=True)
+    ax.set_facecolor('0.97')
+    ax.grid(color='0.88', linewidth=0.7)
+    ax.set_axisbelow(True)
+    ax.set(xlim=(0.92, 2.08), ylim=(0, 5.8),
+           xticks=[xi, xj], xticklabels=[r'$x_i$', r'$x_{i+1}$'])
+    ax.set_xlabel(r'$x$', fontsize=14)
+    ax.set_ylabel(r'$p(x)$', fontsize=14)
+    ax.tick_params(labelsize=12)
+    ax.axhline(yj, color='0.45', linestyle=':', linewidth=1.2)
+    ax.plot([xi, xj], [yi, yj], 'ko', zorder=4)
+
+    for alpha, color, style, label in (
+            (2, 'tab:green', '-', 'Monotone'),
+            (5, 'tab:red', '--', 'Non-monotone')):
+        y = quadratic_hermite_spline_core(
+            t, xi, xj, yi, yj, alpha * secant, 0.25)
+        ax.plot(x, y, color=color, linestyle=style, linewidth=2.5, label=label)
+        if alpha == 5:
+            peak = np.argmax(y)
+            ax.annotate(
+                'Overshoot', xy=(x[peak], y[peak]), xytext=(-15, 16),
+                textcoords='offset points', ha='right', color=color, fontsize=12,
+                arrowprops=dict(arrowstyle='->', color=color, linewidth=1.3))
+    ax.legend(loc='lower right', fontsize=11)
+
+    output_dir = os.path.join(os.path.dirname(__file__), 'img')
+    os.makedirs(output_dir, exist_ok=True)
+    fig.savefig(os.path.join(output_dir, 'hermite_monotonicity.png'), dpi=160)
+    plt.close(fig)
+
+
+def plot_pchip_harmonic_mean_comparison():
+    """Compare PCHIP with a Hermite spline with scaled interior slopes.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    Both interpolants share the knots and the endpoint slopes.
+    Draw the tangents at each interior knot for comparison.
+    Save the comparison to ``img/pchip_harmonic_mean_comparison.png``.
+
+    Examples
+    --------
+    >>> plot_pchip_harmonic_mean_comparison()
+    """
+    slope_multiplier = 2 / 3
+    x = np.array([0, 1, 6, 7, 8])
+    y = np.array([0, 0.5, 6, 14, 15])
+    pchip = PchipInterpolator(x, y)
+    pchip_slopes = pchip.derivative()(x)
+    scaled_slopes = pchip_slopes.copy()
+    scaled_slopes[1:-1] *= slope_multiplier
+    scaled_spline = CubicHermiteSpline(x, y, scaled_slopes)
+    curve_x = np.linspace(x[0], x[-1], 701)
+    tangent_offsets = np.array([-0.4, 0.4])
+
+    fig, ax = plt.subplots(figsize=(5, 4.8), constrained_layout=True)
+    ax.set_facecolor('0.97')
+    ax.grid(color='0.88', linewidth=0.7)
+    ax.set_axisbelow(True)
+    ax.set_xlabel(r'$x$', fontsize=14)
+    ax.tick_params(labelsize=12)
+    ax.set(title=None, xticks=x)
+    ax.set_ylabel(r'$p(x)$', fontsize=14)
+    ax.plot(x, y, 'ko', zorder=4)
+
+    scaled_label = rf'PCHIP interior slopes $\times {slope_multiplier:.3g}$'
+    for interpolator, slopes, color, style, label, lw in (
+            (pchip, pchip_slopes, 'tab:orange', '-', 'Appropriate Node Slope', 2.5),
+            (scaled_spline, scaled_slopes, 'tab:blue', '--', 'Small Absolute Node Slope', 1.5)):
+        ax.plot(curve_x, interpolator(curve_x), color=color,
+                linestyle=style, linewidth=lw, label=label)
+        # for xi, yi, slope in zip(x[1:-1], y[1:-1], slopes[1:-1], strict=True):
+        #     ax.plot(xi + tangent_offsets, yi + slope * tangent_offsets,
+        #             color=color, linestyle=':', linewidth=1.6)
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(Line2D([], [], color='0.4', linestyle=':', linewidth=1.6))
+    # labels.append('Tangents at the interior knots')
+    ax.legend(handles, labels, loc='upper left', fontsize=11)
+
+    output_dir = os.path.join(os.path.dirname(__file__), 'img')
+    os.makedirs(output_dir, exist_ok=True)
+    fig.savefig(os.path.join(output_dir, 'pchip_harmonic_mean_comparison.png'),
+                dpi=160)
+    plt.close(fig)
+
+
+def plot_pchip_interpolation_comparison():
+    """Plot linear, PCHIP, and cubic spline interpolants for two data sets.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    The samples come from the MATLAB pchip documentation. The two plots
+    cover a transition between flat regions and samples of the Bessel
+    function of the first kind of order one.
+
+    Examples
+    --------
+    >>> plot_pchip_interpolation_comparison()
+    """
+    flat_x = np.arange(-3, 4)
+    flat_y = np.array([-1, -1, -1, 0, 1, 1, 1])
+    bessel_x = np.arange(16)
+    bessel_y = j1(bessel_x)
+    output_dir = os.path.join(os.path.dirname(__file__), 'img')
+    os.makedirs(output_dir, exist_ok=True)
+
+    for x, y, title, filename, legend_location in (
+            (flat_x, flat_y, 'Transition between flat regions',
+             'pchip_interpolation_comparison_flat.png', 'lower right'),
+            (bessel_x, bessel_y, r'Interpolation of Bessel samples $J_1(x)$',
+             'pchip_interpolation_comparison_bessel.png', 'upper right')):
+        xq = np.linspace(x[0], x[-1], 100 * (x[-1] - x[0]) + 1)
+        fig, ax = plt.subplots(figsize=(6, 4), constrained_layout=True)
+        ax.set_facecolor('0.97')
+        ax.grid(color='0.88', linewidth=0.7)
+        ax.set_axisbelow(True)
+        ax.set(title=None, xlabel=r'$x$', ylabel=r'$y$')
+
+        ax.plot(x, y, 'ko', markersize=4.5, zorder=4, label='Sample points')
+        ax.plot(xq, PchipInterpolator(x, y)(xq), color='tab:orange',
+                linewidth=2.8, label='PCHIP')
+        ax.plot(xq, np.interp(xq, x, y), color='tab:blue', linestyle='--',
+                linewidth=1.4, label='Linear interpolation')
+        ax.plot(xq, CubicSpline(x, y, bc_type='not-a-knot')(xq),
+                color='tab:green', linestyle='-.', linewidth=1.8, label='Spline Interpolation')
+        ax.legend(loc=legend_location)
+        fig.savefig(os.path.join(output_dir, filename), dpi=160)
+        plt.close(fig)
+
+
 def study_pchip_functions():
     pass
     # plot_sample_cubic_hermite_tone_mapping()
     # differentiate_cubic_hermite()
     # differentiate_cubic_hermite_part2()
     # plot_eq39_condition()
-    plot_pchip_alpha_comparison()
+    # plot_pchip_alpha_comparison()
+    # plot_hermite_monotonicity()
+    # plot_pchip_harmonic_mean_comparison()
+    plot_pchip_interpolation_comparison()
 
 
 if __name__ == '__main__':
