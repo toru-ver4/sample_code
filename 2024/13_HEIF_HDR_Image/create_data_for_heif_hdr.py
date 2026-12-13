@@ -5,6 +5,7 @@
 
 # import standard libraries
 import os
+from pathlib import Path
 
 # import third-party libraries
 import numpy as np
@@ -108,10 +109,36 @@ def create_n_point_luminance_patch(num_of_sample: int):
         create_heif_luminance_patch(luminance=luminance)
 
 
+def trim_3840x960():
+    heif_fname = "./img/HDR_TP_3840x2160_no-clli.heic"
+    tpg.png_to_heif(
+        png_fname="../09_Check_Windows_ISO_HDR_Output/debug/src_tp/HDR_TP_3840x960.png",
+        heif_fname=heif_fname,
+        bit_depth=10,
+        color_space_name=cs.BT2020,
+        transfer_characteristics=tf.ST2084,
+        clli=None,
+    )
+
+
+def trim_3840x960_with_clli():
+    heif_fname = "./img/HDR_TP_3840x2160_clli-203.heic"
+    tpg.png_to_heif(
+        png_fname="../09_Check_Windows_ISO_HDR_Output/debug/src_tp/HDR_TP_3840x960.png",
+        heif_fname=heif_fname,
+        bit_depth=10,
+        color_space_name=cs.BT2020,
+        transfer_characteristics=tf.ST2084,
+        clli=203,
+    )
+
+
 if __name__ == '__main__':
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     # create_heif_luminance_patch(luminance=1000)
     # create_heif_luminance_patch(luminance=500)
     # create_heif_luminance_patch(luminance=100)
 
-    create_n_point_luminance_patch(num_of_sample=33)
+    # create_n_point_luminance_patch(num_of_sample=33)
+    trim_3840x960()
+    trim_3840x960_with_clli()

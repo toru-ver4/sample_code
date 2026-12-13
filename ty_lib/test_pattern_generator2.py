@@ -3266,18 +3266,50 @@ def png_to_avif(
         bit_depth=10,
         color_space_name=cs.BT2020,
         transfer_characteristics=tf.ST2084,
-        cll=None, pall=None):
+        cll="auto", pall="auto"):
+    """Encode a PNG as AVIF with optional content light level metadata.
 
-    if (cll is None) or (pall is None):
+    Parameters
+    ----------
+    png_fname : str
+        Input PNG filename.
+    avif_fname : str
+        Output AVIF filename.
+    bit_depth : int, optional
+        Output bit depth.
+    color_space_name : str, optional
+        Color space used for encoding and luminance calculations.
+    transfer_characteristics : str, optional
+        Transfer function of the input image.
+    cll : int, {"auto"}, or None, optional
+        MaxCLL in cd/m². Use "auto" to calculate it or None to omit it.
+    pall : int, {"auto"}, or None, optional
+        MaxPALL in cd/m². Use "auto" to calculate it or None to omit it.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    avifenc accepts MaxCLL and MaxPALL as a pair of unsigned 16-bit integers.
+    If only one value is omitted, its field is set to 0 (unspecified).
+    If both are omitted, the --clli option is omitted.
+
+    Examples
+    --------
+    >>> png_to_avif("input.png", "output.avif", cll="auto", pall=None)
+    """
+    if cll == "auto" or pall == "auto":
         rgb_non_linear = img_read_as_float(png_fname)
         rgb_linear = tf.eotf_to_luminance(
             rgb_non_linear, transfer_characteristics
         )
-        if cll is None:
+        if cll == "auto":
             cll = calc_max_cll(
                 rgb_linear=rgb_linear, color_space_name=color_space_name
             )
-        if pall is None:
+        if pall == "auto":
             pall = calc_max_fall(
                 rgb_linear=rgb_linear, color_space_name=color_space_name
             )
@@ -3306,11 +3338,14 @@ def png_to_avif(
         "-y", "444",
         "--cicp", f"{cicp_cs}/{cicp_tf}/0",
         "-r", "full",
-        "--clli", f"{cll},{pall}",
         "--lossless",
         "--ignore-exif",
-        avif_fname
     ]
+    if cll is not None or pall is not None:
+        max_cll = 0 if cll is None else cll
+        max_pall = 0 if pall is None else pall
+        cmd.extend(["--clli", f"{max_cll},{max_pall}"])
+    cmd.append(avif_fname)
     print(" ".join(cmd))
     subprocess.run(cmd)
 
@@ -3386,6 +3421,7 @@ def png_to_heif(
         bit_depth=10,
         color_space_name=cs.BT2020,
         transfer_characteristics=tf.ST2084,
+        clli=None
 ):
     if color_space_name == cs.BT2020:
         cicp_cs = "9"
@@ -3411,15 +3447,18 @@ def png_to_heif(
     cmd = [
         "heif-enc",
         "--quality", "100",
-        "--bit-depth", f"{bit_depth}",
+        "--bit-depth", str(bit_depth),
         "-p", "chroma=444",
         "--colour_primaries", cicp_cs,
         "--transfer_characteristic", cicp_tf,
         "--matrix_coefficients", "0",
         "--full_range_flag", "1",
-        png_fname,
-        '-o', heif_fname
     ]
+
+    if clli is not None:
+        cmd.extend(["--clli", f"{clli},{clli}"])
+
+    cmd.extend(["-o", heif_fname, png_fname])
     print(" ".join(cmd))
     subprocess.run(cmd)
 

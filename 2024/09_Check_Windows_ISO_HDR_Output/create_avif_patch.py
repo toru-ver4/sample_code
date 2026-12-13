@@ -52,8 +52,8 @@ def encode_HDR_TP():
             bit_depth=10,
             color_space_name=color_space_name,
             transfer_characteristics=tf.ST2084,
-            cll=None,
-            pall=None
+            cll="auto",
+            pall="auto"
         )
 
 
@@ -82,8 +82,8 @@ def create_specific_luminance_small_patch(
         bit_depth=12,
         color_space_name=cs.BT2020,
         transfer_characteristics=tf.ST2084,
-        cll=cll,
-        pall=pall,
+        cll="auto" if cll is None else cll,
+        pall="auto" if pall is None else pall,
     )
 
     # cmd = [
@@ -157,7 +157,7 @@ def trim_3840x960():
 
     pp = Path(crop_fname)
     parent = str(pp.parent)
-    avif_fname = "./" + parent + "/" + pp.stem + ".avif"
+    avif_fname = "./" + parent + "/" + pp.stem + "_no-clli.avif"
 
     tpg.png_to_avif(
         png_fname=crop_fname,
@@ -166,7 +166,29 @@ def trim_3840x960():
         color_space_name=cs.BT2020,
         transfer_characteristics=tf.ST2084,
         cll=None,
-        pall=None
+        pall=None,
+    )
+
+
+def trim_3840x960_with_clli():
+    in_fname = "./debug/src_tp/SMPTE ST2084_ITU-R BT.2020_D65_3840x2160_rev07_type1.png"
+    crop_fname = "./debug/src_tp/HDR_TP_3840x960.png"
+    img = tpg.img_read(in_fname)
+    img_crop = img[2158-960:2158]
+    tpg.img_write(crop_fname, img_crop)
+
+    pp = Path(crop_fname)
+    parent = str(pp.parent)
+    avif_fname = "./" + parent + "/" + pp.stem + "_clli-203.avif"
+
+    tpg.png_to_avif(
+        png_fname=crop_fname,
+        avif_fname=avif_fname,
+        bit_depth=10,
+        color_space_name=cs.BT2020,
+        transfer_characteristics=tf.ST2084,
+        cll=203,
+        pall=203
     )
 
 
@@ -186,4 +208,5 @@ if __name__ == '__main__':
     # encode_HDR_TP()
     # encode_av1_tp_video(pix_fmt="yuv420p10le")
     trim_3840x960()
+    trim_3840x960_with_clli()
     # _debug_calc_sdr_color_code()
